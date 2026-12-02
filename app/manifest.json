@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "Timecard — Work Tracker",
+  "short_name": "Timecard",
+  "description": "Track your work hours, breaks, overtime, schedule and pay — right on your own device, online or offline.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#111116",
+  "theme_color": "#111116",
+  "orientation": "portrait-primary",
+  "categories": ["business", "productivity", "utilities"],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Clock in / out", "short_name": "Clock", "url": "./index.html#dashboard", "description": "Jump straight to the time clock" },
+    { "name": "Reports", "short_name": "Reports", "url": "./index.html#reports", "description": "View hours reports and export" },
+    { "name": "Attendance", "short_name": "Attendance", "url": "./index.html#calendar", "description": "Open the attendance calendar" }
+  ]
+}

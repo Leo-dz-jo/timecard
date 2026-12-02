@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+  <html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+    <title>Timecard — Work Tracker</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('wt_theme');
+          var theme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+        } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap"
+      rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <meta name="theme-color" content="#111116">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Timecard">
+    <!-- EmailJS lets this fully client-side app send a REAL email to the address the
+        user types (e.g. their Gmail), using a public key that is safe to expose in
+        front-end code — see EMAILJS CONFIG in app.js for the 2-minute setup. -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  </head>
+
+  <body>
+
+    <a href="#appScreen" class="skip-link">Skip to main content</a>
+
+    <!-- ============ AUTH SCREEN ============ -->
+    <div id="authScreen">
+      <div class="auth-topcorner">
+        <div data-lang-switch-slot></div>
+        <button class="theme-toggle auth-theme-toggle" onclick="toggleTheme()" aria-label="Toggle dark/light mode"
+          title="Toggle dark/light mode">
+          <span class="tt-knob" id="ttKnobAuth"></span>
+        </button>
+      </div>
+      <div class="auth-wrap">
+        <div class="dial"></div>
+        <h1 class="auth-title" data-i18n="auth.title">Timecard</h1>
+        <p class="auth-sub" data-i18n="auth.sub">Your work hours, on your own device.</p>
+        <div class="auth-card">
+          <div class="auth-toggle">
+            <button id="tabLogin" class="active" onclick="switchAuthTab('login')" data-i18n="auth.login">Log in</button>
+            <button id="tabRegister" onclick="switchAuthTab('register')" data-i18n="auth.register">Register</button>
+          </div>
+          <div id="authError" class="auth-error hidden"></div>
+
+          <div class="auth-forms-wrap">
+            <form id="loginForm" class="auth-form form-active" onsubmit="return handleLogin(event)">
+              <div class="field">
+                <label>Username</label>
+                <input type="text" id="loginUsername" autocomplete="username" required>
+              </div>
+              <div class="field">
+                <label>Password</label>
+                <div class="pw-field">
+                  <input type="password" id="loginPassword" autocomplete="current-password" maxlength="16" required>
+                  <button type="button" class="pw-eye" onclick="togglePwVisibility('loginPassword', this)"
+                    aria-label="Show password" tabindex="-1"></button>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%;">Log in</button>
+            </form>
+
+            <form id="registerForm" class="auth-form form-hidden-right" onsubmit="return handleRegister(event)">
+              <div class="field">
+                <label>Full name</label>
+                <input type="text" id="regFullName" required>
+              </div>
+              <div class="field">
+                <label>Username</label>
+                <input type="text" id="regUsername" autocomplete="username" required>
+              </div>
+
+              <div class="field">
+                <label>Verify with</label>
+                <div class="auth-toggle contact-method-toggle">
+                  <button type="button" id="contactTabEmail" class="active"
+                    onclick="selectContactMethod('email')">Email</button>
+                  <button type="button" id="contactTabPhone" onclick="selectContactMethod('phone')">Phone</button>
+                </div>
+              </div>
+              <div class="field">
+                <label id="regContactLabel">Email address</label>
+                <div class="contact-send-row">
+                  <input type="text" id="regContactValue" autocomplete="email" placeholder="you@example.com" required
+                    oninput="onRegContactValueChanged()">
+                  <button type="button" class="btn" id="sendCodeBtn" onclick="sendRegCode()"
+                    style="white-space:nowrap;">Send code</button>
+                </div>
+              </div>
+              <div class="field hidden" id="regCodeField">
+                <label>Verification code</label>
+                <div class="contact-send-row">
+                  <input type="text" id="regCodeInput" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+                  <button type="button" class="btn" onclick="verifyRegCode()">Verify</button>
+                </div>
+                <p class="modal-note" id="regCodeHint" style="margin:8px 0 0 0;"></p>
+              </div>
+              <div class="verify-status" id="regVerifyStatus"></div>
+
+              <div class="field">
+                <label>Password <span class="field-hint">(max 16 characters)</span></label>
+                <div class="pw-field">
+                  <input type="password" id="regPassword" autocomplete="new-password" required minlength="4"
+                    maxlength="16" oninput="onRegPasswordInput()">
+                  <button type="button" class="pw-eye" onclick="togglePwVisibility('regPassword', this)"
+                    aria-label="Show password" tabindex="-1"></button>
+                </div>
+                <div class="pw-strength" id="regPwStrength">
+                  <div class="pw-strength-track">
+                    <div class="pw-strength-fill" id="regPwStrengthFill"></div>
+                  </div>
+                  <span class="pw-strength-label" id="regPwStrengthLabel">Enter a password</span>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%;" id="registerSubmitBtn">Create
+                account</button>
+            </form>
+          </div>
+
+          <p class="auth-hint" data-i18n="auth.hint">Data is stored only on this device / browser. Add this page to your
+            home screen for one‑tap access.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ APP SCREEN ============ -->
+    <div id="appScreen">
+      <div class="shell">
+        <div class="sidebar">
+          <div class="brand">
+            <div class="dial"></div><span class="brand-name">Timecard</span>
+          </div>
+          <div class="nav-item active" data-view="dashboard" onclick="showView('dashboard')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 3" />
+            </svg>
+            Dashboard
+          </div>
+          <div class="nav-item" data-view="calendar" onclick="showView('calendar')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <path d="M8 3v4M16 3v4M3 10h18" />
+            </svg>
+            Attendance
+          </div>
+          <div class="nav-item" data-view="overtime" onclick="showView('overtime')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 8v5l3 2" />
+              <circle cx="12" cy="13" r="8" />
+              <path d="M9 2h6" />
+            </svg>
+            Overtime
+          </div>
+          <div class="nav-item" data-view="insights" onclick="showView('insights')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 19h16M7 19v-6M12 19V7M17 19v-10" />
+            </svg>
+            Insights
+          </div>
+          <div class="nav-item" data-view="reports" onclick="showView('reports')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+              <path d="M14 3v5h5M9 13h6M9 17h6" />
+            </svg>
+            <span data-i18n="nav.reports">Reports</span>
+          </div>
+          <div class="nav-item" data-view="schedule" onclick="showView('schedule')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="17" rx="2" />
+              <path d="M3 9h18M8 2v4M16 2v4M7 13h3M14 13h3M7 17h3" />
+            </svg>
+            Schedule
+          </div>
+          <div class="nav-item" data-view="workflow" onclick="showView('workflow')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            Workflow
+          </div>
+          <div class="nav-item" data-view="payroll" onclick="showView('payroll')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2.5" y="6" width="19" height="13" rx="2" />
+              <circle cx="12" cy="12.5" r="2.6" />
+              <path d="M6 6V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V6" />
+            </svg>
+            Payroll
+          </div>
+          <div class="nav-item" data-view="features" onclick="showView('features')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
+            </svg>
+            Features
+            <span class="nav-badge hidden" id="featuresNavBadge"></span>
+          </div>
+          <div class="nav-item" data-view="profile" onclick="showView('profile')" tabindex="0" role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M4.5 20c1.6-3.6 4.5-5.4 7.5-5.4s5.9 1.8 7.5 5.4" />
+            </svg>
+            Profile
+          </div>
+          <div class="nav-item hidden" id="navAdminSide" data-view="admin" onclick="showView('admin')" tabindex="0"
+            role="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 3l7 3.5v5c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9v-5L12 3z" />
+              <path d="M9.5 12l1.8 1.8L14.5 10" />
+            </svg>
+            Admin
+          </div>
+          <div class="sidebar-foot">
+            <div class="user-chip" onclick="showView('profile')" style="cursor:pointer;">
+              <div class="avatar" id="sideAvatar">--</div>
+              <div class="user-chip-info">
+                <div class="user-name" id="sideUserName">—</div>
+                <div class="conn-badge conn-online" id="connBadge" title="Connection status"><span
+                    class="conn-dot"></span><span class="conn-label">Online</span></div>
+              </div>
+            </div>
+            <div class="theme-toggle-wrap" style="padding:6px 8px;margin-bottom:0;">
+              <span class="theme-toggle-label" data-i18n-slot="lang"></span>
+              <div data-lang-switch-slot style="margin-left:auto;"></div>
+            </div>
+            <div class="theme-toggle-wrap" style="padding:6px 8px;margin-bottom:6px;">
+              <span class="theme-toggle-label">Theme</span>
+              <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle dark/light mode"
+                title="Toggle dark/light mode" style="margin-left:auto;">
+                <span class="tt-knob" id="ttKnobSide"></span>
+              </button>
+            </div>
+            <div class="nav-item" onclick="confirmLogout()" style="margin-bottom:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              Log out
+            </div>
+          </div>
+        </div>
+
+        <div class="main">
+          <div class="mobile-topbar">
+            <div class="brand">
+              <div class="dial"></div><span class="brand-name">Timecard</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="conn-badge conn-badge-sm conn-online" id="connBadgeMobile" title="Connection status"><span
+                  class="conn-dot"></span></div>
+              <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle dark/light mode"
+                title="Toggle dark/light mode">
+                <span class="tt-knob" id="ttKnobMobile"></span>
+              </button>
+              <div class="avatar" id="sideAvatarM" onclick="showView('profile')" style="cursor:pointer;">--</div>
+              <button class="mobile-logout-btn" onclick="confirmLogout()" aria-label="Log out" title="Log out">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <path d="M16 17l5-5-5-5M21 12H9" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- DASHBOARD -->
+          <div class="view" id="view-dashboard">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title" id="greeting">Hi there</h2>
+                <p class="page-sub" id="todayLabel"></p>
+              </div>
+            </div>
+            <div class="grid grid-2" style="align-items:start;">
+              <div class="card" style="position:relative;">
+                <div id="stamp" class="stamp"></div>
+                <div class="card-title"><span class="card-title-text">Time clock</span><span
+                    style="display:inline-flex;align-items:center;"><span id="statusPillWrap"></span><span
+                      id="breakBadge"></span></span></div>
+                <div class="clock-face">
+                  <div class="clock-time"><span class="digits mono" id="liveClock">--:--:--</span><span class="ampm"
+                      id="liveAmpm"></span></div>
+                  <div class="clock-date" id="liveDate">—</div>
+                </div>
+                <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px;">
+                  <button class="btn btn-primary" id="clockBtn" onclick="handleClock()" style="min-width:150px;">Clock
+                    in</button>
+                  <button class="btn" id="breakBtn" onclick="toggleBreak()" style="display:none;">Start break</button>
+                  <button class="btn btn-danger" id="resetBtn" onclick="resetTodayClock()" style="display:none;"
+                    title="Reset today's time in/out and breaks">Reset</button>
+                </div>
+                <div class="grid mini-stats-grid">
+                  <div class="card">
+                    <div class="metric-label">Time in</div>
+                    <div class="metric-value" id="todayIn">—</div>
+                  </div>
+                  <div class="card">
+                    <div class="metric-label">Time out</div>
+                    <div class="metric-value" id="todayOut">—</div>
+                  </div>
+                  <div class="card">
+                    <div class="metric-label">Break time</div>
+                    <div class="metric-value" id="todayBreak">0.0</div>
+                  </div>
+                  <div class="card">
+                    <div class="metric-label">Hours today</div>
+                    <div class="metric-value" id="todayHours">0.0</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:14px;">
+                <div class="grid grid-2" style="gap:14px;">
+                  <div class="card">
+                    <div class="metric-label">Hours this week</div>
+                    <div class="metric-value" id="statWeekHours">0.0</div>
+                    <div class="metric-sub" id="statWeekSub">of scheduled 0.0</div>
+                  </div>
+                  <div class="card">
+                    <div class="metric-label">Overtime (month)</div>
+                    <div class="metric-value" id="statOTMonth">0.0</div>
+                    <div class="metric-sub">hours logged</div>
+                  </div>
+                </div>
+                <div class="card">
+                  <div class="card-title">Today's schedule</div>
+                  <div id="todayScheduleBox" style="font-size:14px;color:var(--text-dim);"></div>
+                </div>
+                <div class="card">
+                  <div class="card-title">Estimated pay — this week <button class="mini-btn"
+                      onclick="showView('payroll')">Payroll →</button></div>
+                  <div id="dashEarningsBox" style="font-size:14px;color:var(--text-dim);"></div>
+                </div>
+                <div class="card">
+                  <div class="card-title">Workflow — today <button class="mini-btn" onclick="showView('workflow')">Open
+                      →</button></div>
+                  <div id="dashWorkflowPreview"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card weather-card-full" id="weatherWidget">
+              <div class="card-title">
+                <span class="card-title-text">Local weather</span>
+                <button class="mini-btn" id="weatherRetryBtn" onclick="initWeather(true)">Refresh</button>
+              </div>
+              <div class="weather-full-body">
+                <div class="weather-full-main">
+                  <span class="weather-icon-lg" id="weatherIcon">🌡️</span>
+                  <div class="weather-full-text">
+                    <div class="weather-temp-lg"><span id="weatherTemp">--°</span><span class="weather-desc-lg"
+                        id="weatherDesc">Fetching weather…</span></div>
+                    <div class="weather-loc" id="weatherLoc"></div>
+                  </div>
+                </div>
+                <div class="weather-stats">
+                  <div class="weather-stat">
+                    <div class="weather-stat-label">Feels like</div>
+                    <div class="weather-stat-value" id="weatherFeels">—</div>
+                  </div>
+                  <div class="weather-stat">
+                    <div class="weather-stat-label">Humidity</div>
+                    <div class="weather-stat-value" id="weatherHumidity">—</div>
+                  </div>
+                  <div class="weather-stat">
+                    <div class="weather-stat-label">Wind</div>
+                    <div class="weather-stat-value" id="weatherWind">—</div>
+                  </div>
+                  <div class="weather-stat">
+                    <div class="weather-stat-label">High / Low</div>
+                    <div class="weather-stat-value" id="weatherHiLo">—</div>
+                  </div>
+                </div>
+              </div>
+              <div class="weather-updated" id="weatherUpdated"></div>
+            </div>
+          </div>
+
+          <!-- CALENDAR -->
+          <div class="view hidden" id="view-calendar">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Attendance</h2>
+                <p class="page-sub">Tap a day to view or edit it — or select several days at once.</p>
+              </div>
+              <button class="btn" id="bulkToggleBtn" onclick="toggleBulkMode()">Select multiple</button>
+            </div>
+            <div class="card">
+              <div id="bulkBar" class="bulk-bar hidden">
+                <span id="bulkCount">0 days selected</span>
+                <div class="actions">
+                  <button class="btn btn-primary" onclick="openBulkModal()">Edit selected</button>
+                  <button class="btn btn-ghost" onclick="clearBulkSelection()">Clear selection</button>
+                </div>
+              </div>
+              <div class="cal-head">
+                <h3 id="calMonthLabel" style="margin:0;font-size:16px;"></h3>
+                <div class="cal-nav">
+                  <button class="btn" onclick="calShift(-1)">←</button>
+                  <button class="btn" onclick="calToday()">Today</button>
+                  <button class="btn" onclick="calShift(1)">→</button>
+                </div>
+              </div>
+              <div class="cal-grid" id="calDow"></div>
+              <div class="cal-grid" id="calGrid" style="margin-top:6px;"></div>
+              <div class="cal-legend">
+                <span><span class="legend-swatch" style="background:var(--teal);"></span>Present</span>
+                <span><span class="legend-swatch" style="background:var(--amber);"></span>Late</span>
+                <span><span class="legend-swatch" style="background:var(--red);"></span>Absent</span>
+                <span><span class="legend-swatch" style="background:var(--slate);"></span>Day off</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- OVERTIME -->
+          <div class="view hidden" id="view-overtime">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Overtime</h2>
+                <p class="page-sub">Hours worked beyond your scheduled shift.</p>
+              </div>
+              <button class="btn" onclick="exportCSV()">Export CSV</button>
+            </div>
+            <div class="grid grid-3" style="margin-bottom:14px;">
+              <div class="card">
+                <div class="metric-label">This month</div>
+                <div class="metric-value" id="otThisMonth">0.0 hrs</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">This week</div>
+                <div class="metric-value" id="otThisWeek">0.0 hrs</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">All time</div>
+                <div class="metric-value" id="otAllTime">0.0 hrs</div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title">Overtime log</div>
+              <div id="otTableWrap"></div>
+            </div>
+          </div>
+
+          <!-- INSIGHTS -->
+          <div class="view hidden" id="view-insights">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Insights</h2>
+                <p class="page-sub">Trends across your logged hours and attendance.</p>
+              </div>
+            </div>
+            <div class="grid grid-4" style="margin-bottom:14px;">
+              <div class="card">
+                <div class="metric-label">Avg hours / day (14d)</div>
+                <div class="metric-value" id="insAvgHours">0.0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Punctuality</div>
+                <div class="metric-value" id="insPunctuality">100%</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Hours this month</div>
+                <div class="metric-value" id="insMonthHours">0.0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Overtime this month</div>
+                <div class="metric-value" id="insMonthOT">0.0</div>
+              </div>
+            </div>
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-title">Hours worked — last 14 days</div>
+              <div id="insHoursChart"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Attendance breakdown — this month</div>
+              <div id="insStatusDonut"></div>
+            </div>
+          </div>
+
+          <!-- REPORTS -->
+          <div class="view hidden" id="view-reports">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title" data-i18n="reports.title">Reports</h2>
+                <p class="page-sub" data-i18n="reports.sub">Deeper analytics, trends, and exportable reports.</p>
+              </div>
+              <select id="reportRange" onchange="renderReports()" style="width:auto;">
+                <option value="7">Last 7 days</option>
+                <option value="30" selected>Last 30 days</option>
+                <option value="90">Last 90 days</option>
+                <option value="365">Last 12 months</option>
+              </select>
+            </div>
+            <div class="grid grid-4" style="margin-bottom:14px;">
+              <div class="card">
+                <div class="metric-label">Total hours</div>
+                <div class="metric-value" id="repTotalHours">0.0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Total overtime</div>
+                <div class="metric-value" id="repTotalOT">0.0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Avg hours / day</div>
+                <div class="metric-value" id="repAvgHours">0.0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Punctuality</div>
+                <div class="metric-value" id="repPunctuality">100%</div>
+              </div>
+            </div>
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-title">Hours worked trend</div>
+              <div id="reportTrendChart"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">Estimated pay for this range <span class="mono" id="repEstPay"
+                  style="font-weight:700;color:var(--teal);float:right;"></span></div>
+              <p class="modal-note">Export a full, ready-to-share report of this range.</p>
+              <div class="modal-actions">
+                <button class="btn btn-primary" style="flex:1;" onclick="exportReportPDF()"
+                  data-i18n="reports.exportpdf">Export
+                  PDF</button>
+                <button class="btn" style="flex:1;" onclick="exportReportExcel()" data-i18n="reports.exportxlsx">Export
+                  Excel</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SCHEDULE -->
+          <div class="view hidden" id="view-schedule">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Work schedule</h2>
+                <p class="page-sub">Set your weekly shift template — used to detect lateness and overtime.</p>
+              </div>
+              <button class="btn btn-primary" onclick="saveSchedule()">Save schedule</button>
+            </div>
+            <div class="card">
+              <div id="scheduleEditor"></div>
+            </div>
+            <div class="card" style="margin-top:14px;">
+              <div class="card-title">Next 7 days</div>
+              <div id="upcomingSchedule"></div>
+            </div>
+            <div class="card" style="margin-top:14px;">
+              <div class="card-title" data-i18n="swap.title">Shift swaps</div>
+              <p class="modal-note">Ask to swap a scheduled day — an admin reviews and approves it.</p>
+              <div class="row2">
+                <div class="field"><label>Date to swap</label><input type="date" id="swapDate"></div>
+                <div class="field"><label>With (username, optional)</label><input type="text" id="swapWithUser"
+                    placeholder="e.g. jane.doe"></div>
+              </div>
+              <div class="field"><label>Note</label><textarea id="swapNote" rows="2"
+                  placeholder="Reason for the swap"></textarea></div>
+              <button class="btn btn-primary" style="width:100%;" onclick="requestShiftSwap()"
+                data-i18n="swap.request">Request
+                a swap</button>
+              <div class="card-title" style="margin-top:16px;" data-i18n="swap.mine">My swap requests</div>
+              <div id="mySwapRequests"></div>
+            </div>
+          </div>
+
+          <!-- WORKFLOW -->
+          <div class="view hidden" id="view-workflow">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Workflow</h2>
+                <p class="page-sub">Track tasks and activities during your shift.</p>
+              </div>
+              <input type="date" id="wfDatePicker" style="width:auto;" onchange="onWfDateChange()">
+            </div>
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-title">Last 7 days <span id="wfChartSub"
+                  style="font-weight:400;color:var(--text-dim);font-size:12px;"></span></div>
+              <div id="wfChartWrap"></div>
+              <div class="cal-legend" style="margin-top:6px;">
+                <span><span class="legend-swatch" style="background:var(--amber);"></span>Completed</span>
+                <span><span class="legend-swatch" style="background:var(--text-faint);"></span>Logged</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title" id="wfDateLabel">Today</div>
+              <div id="wfList"></div>
+              <div class="wf-add">
+                <input type="text" id="wfInput" placeholder="What are you working on?"
+                  onkeydown="if(event.key==='Enter'){addWorkflowItem();}">
+                <button class="btn btn-primary" onclick="addWorkflowItem()">Add</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- PAYROLL -->
+          <div class="view hidden" id="view-payroll">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Payroll</h2>
+                <p class="page-sub">Semi-monthly salary computed from your logged hours, day offs excluded.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-2" style="align-items:start;">
+              <div class="card">
+                <div class="card-title">Hourly rate</div>
+                <div class="field">
+                  <label>Rate per hour</label>
+                  <input type="number" id="payHourlyRate" step="0.01" min="0" max="100000" maxlength="8"
+                    placeholder="0.00" oninput="clampNumberInput(this,100000)">
+                </div>
+                <button class="btn btn-primary" style="width:100%;" onclick="savePayRate()">Save rate</button>
+              </div>
+
+              <div class="card">
+                <div class="card-title">Pay period</div>
+                <div class="cal-nav" style="justify-content:center;margin-bottom:12px;">
+                  <button class="btn" onclick="payShift(-1)">←</button>
+                  <button class="btn" onclick="payToday()">Current</button>
+                  <button class="btn" onclick="payShift(1)">→</button>
+                </div>
+                <div style="text-align:center;font-weight:700;font-size:15px;" id="payPeriodLabel">—</div>
+              </div>
+            </div>
+
+            <div class="grid grid-4" style="margin-top:14px;">
+              <div class="card">
+                <div class="metric-label">Days worked</div>
+                <div class="metric-value" id="payDaysWorked">0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Total hours</div>
+                <div class="metric-value" id="payTotalHours">0.0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Gross pay</div>
+                <div class="metric-value" id="payGross">0.00</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Net pay</div>
+                <div class="metric-value" id="payNet" style="color:var(--teal);">0.00</div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+              <div class="card-title">Salary deductions <span class="mono" id="payDeductionTotal"
+                  style="font-weight:700;color:var(--red);"></span></div>
+              <p class="modal-note" style="margin:-6px 0 12px 0;">Add one entry per deduction (e.g. Tax, SSS, Loan) —
+                rename or remove any of them.</p>
+              <div id="payDeductionList"></div>
+              <button class="btn" style="width:100%;margin-top:4px;" onclick="addPayDeduction()">+ Add deduction</button>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+              <div class="card-title">Daily breakdown</div>
+              <div id="payTableWrap"></div>
+            </div>
+          </div>
+
+          <!-- PROFILE -->
+          <div class="view hidden" id="view-profile">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Profile</h2>
+                <p class="page-sub">Manage your info, photo, and app theme.</p>
+              </div>
+            </div>
+
+            <div class="card" style="padding:0;overflow:hidden;margin-bottom:14px;">
+              <div class="profile-cover" id="profileCover">
+                <div class="cover-actions">
+                  <button class="cover-edit-btn cover-edit-btn-danger hidden" id="removeCoverBtn"
+                    onclick="removeCoverPhoto()" aria-label="Remove cover photo">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+                    </svg>
+                    <span data-i18n="profile.removecover">Remove</span>
+                  </button>
+                  <label class="cover-edit-btn" for="coverPhotoInput">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 16l4.6-4.6a2 2 0 0 1 2.8 0L16 16M14 14l1.6-1.6a2 2 0 0 1 2.8 0L20 14M4 6h16v14H4z" />
+                    </svg>
+                    <span data-i18n="profile.changecover">Change cover</span>
+                  </label>
+                </div>
+                <input type="file" id="coverPhotoInput" accept="image/*" class="hidden"
+                  onchange="uploadCoverPhoto(event)">
+              </div>
+              <div class="profile-head">
+                <div class="profile-avatar-wrap">
+                  <div class="avatar profile-avatar" id="profileAvatar">--</div>
+                  <label class="avatar-edit-btn" for="avatarPhotoInput" aria-label="Change profile photo">✎</label>
+                  <input type="file" id="avatarPhotoInput" accept="image/*" class="hidden"
+                    onchange="uploadAvatarPhoto(event)">
+                  <button class="avatar-remove-btn hidden" id="removeAvatarBtn" onclick="removeAvatarPhoto()"
+                    aria-label="Remove profile photo">
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3"
+                      stroke-linecap="round">
+                      <path d="M5 5l14 14M19 5L5 19" />
+                    </svg>
+                  </button>
+                </div>
+                <div>
+                  <div class="profile-name" id="profileNameDisplay">—</div>
+                  <div class="profile-role" id="profileRoleDisplay">Add a job title</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-2" style="align-items:start;">
+              <div style="display:flex;flex-direction:column;gap:14px;">
+                <div class="card">
+                  <div class="card-title">About you</div>
+                  <div class="field"><label>Full name</label><input type="text" id="profFullName"></div>
+                  <div class="field"><label>Job title / role</label><input type="text" id="profJobTitle"
+                      placeholder="e.g. Software Engineer"></div>
+                  <div class="row2">
+                    <div class="field"><label>Email</label><input type="email" id="profEmail" placeholder="you@example.com">
+                    </div>
+                    <div class="field"><label>Phone</label><input type="text" id="profPhone" placeholder="Optional"></div>
+                  </div>
+                  <div class="field"><label>Bio</label><textarea id="profBio" rows="4"
+                      placeholder="A little about yourself..."></textarea></div>
+                  <button class="btn btn-primary" style="width:100%;" onclick="saveProfile()">Save profile</button>
+                </div>
+
+                <div class="card">
+                  <div class="card-title">Account</div>
+                  <div style="font-size:13.5px;color:var(--text-dim);display:flex;flex-direction:column;gap:6px;">
+                    <div>Username: <span class="mono" style="color:var(--text);" id="profUsername">—</span></div>
+                    <div>Member since: <span id="profMemberSince">—</span></div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-title">Change password</div>
+                  <div class="field"><label>Current password</label>
+                    <div class="pw-field">
+                      <input type="password" id="profCurPass" maxlength="16">
+                      <button type="button" class="pw-eye" onclick="togglePwVisibility('profCurPass', this)"
+                        aria-label="Show password" tabindex="-1"></button>
+                    </div>
+                  </div>
+                  <div class="field"><label>New password <span class="field-hint">(max 16 characters)</span></label>
+                    <div class="pw-field">
+                      <input type="password" id="profNewPass" minlength="4" maxlength="16"
+                        oninput="updatePwStrength('profNewPass','profPwStrengthFill','profPwStrengthLabel')">
+                      <button type="button" class="pw-eye" onclick="togglePwVisibility('profNewPass', this)"
+                        aria-label="Show password" tabindex="-1"></button>
+                    </div>
+                    <div class="pw-strength" id="profPwStrength">
+                      <div class="pw-strength-track">
+                        <div class="pw-strength-fill" id="profPwStrengthFill"></div>
+                      </div>
+                      <span class="pw-strength-label" id="profPwStrengthLabel">Enter a password</span>
+                    </div>
+                  </div>
+                  <div class="field"><label>Confirm new password</label>
+                    <div class="pw-field">
+                      <input type="password" id="profNewPass2" minlength="4" maxlength="16">
+                      <button type="button" class="pw-eye" onclick="togglePwVisibility('profNewPass2', this)"
+                        aria-label="Show password" tabindex="-1"></button>
+                    </div>
+                  </div>
+                  <button class="btn" style="width:100%;" onclick="changePassword()">Update password</button>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:14px;">
+                <div class="card">
+                  <div class="card-title">Appearance</div>
+                  <div class="theme-toggle-wrap" style="padding:4px 0;">
+                    <span class="theme-toggle-label" id="themeStateLabel">Dark mode</span>
+                    <button class="theme-toggle" onclick="toggleTheme(); syncProfileThemeLabel();"
+                      style="margin-left:auto;" aria-label="Toggle dark/light mode">
+                      <span class="tt-knob" id="ttKnobProfile"></span>
+                    </button>
+                  </div>
+                  <p class="modal-note" style="margin:8px 0 0 0;">Switch between gaming-purple dark mode and clean blue
+                    light mode. Your choice is remembered on this device.</p>
+                  <button class="btn install-app-btn hidden" style="width:100%;margin-top:12px;"
+                    onclick="installApp()">Install app on this device</button>
+                </div>
+
+                <div class="card">
+                  <div class="card-title">Reminders</div>
+                  <p class="modal-note" style="margin:-2px 0 10px 0;" id="notifPermStatus">—</p>
+                  <label class="toggle" style="margin-bottom:10px;"><input type="checkbox" id="notifClockIn"
+                      onchange="toggleNotifSetting('notifyClockIn', this)"> Remind me when my shift is
+                    starting</label><br>
+                  <label class="toggle" style="margin-bottom:10px;"><input type="checkbox" id="notifBreak"
+                      onchange="toggleNotifSetting('notifyBreak', this)"> Remind me to take a break after 4+
+                    hours</label><br>
+                  <label class="toggle"><input type="checkbox" id="notifClockOut"
+                      onchange="toggleNotifSetting('notifyClockOut', this)"> Remind me when my shift is ending</label>
+                </div>
+
+                <div class="card">
+                  <div class="card-title">Privacy</div>
+                  <label class="toggle"><input type="checkbox" id="privShowEmailDirectory"
+                      onchange="togglePrivacySetting('showEmailInDirectory', this)"> Show my email in the team
+                    directory</label>
+                  <p class="modal-note" style="margin:8px 0 0 0;">When off, teammates can still find your name, role
+                    and photo in the directory, but your email address stays hidden.</p>
+                </div>
+
+                <div class="card">
+                  <div class="card-title">Backup & storage</div>
+                  <div class="storage-meter">
+                    <div class="storage-meter-fill" id="storageBar"></div>
+                  </div>
+                  <p class="modal-note" style="margin:8px 0 14px 0;" id="storageLabel">—</p>
+                  <p class="modal-note" style="margin:-6px 0 12px 0;" id="backupHint">—</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn btn-primary" style="flex:1;" onclick="exportMyData()">Download backup</button>
+                    <label class="btn" style="flex:1;text-align:center;cursor:pointer;" for="importFileInput">Restore
+                      backup</label>
+                    <input type="file" id="importFileInput" accept="application/json" class="hidden"
+                      onchange="importMyData(event)">
+                  </div>
+                  <p class="modal-note" style="margin:10px 0 0 0;">All your data lives only in this browser. Download a
+                    backup regularly, especially before clearing browser data or switching devices.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FEATURES -->
+          <div class="view hidden" id="view-features">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Features</h2>
+                <p class="page-sub">Leave requests, sick leave, announcements and team polls.</p>
+              </div>
+            </div>
+
+            <div class="feature-tabs">
+              <button id="featTabBtn-leave" class="feature-tab feature-tab-teal active"
+                onclick="switchFeatureTab('leave')">
+                <span class="feature-tab-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <path d="M8 3v4M16 3v4M3 10h18" />
+                    <path d="M9 15l2 2 4-4" />
+                  </svg>
+                </span>
+                <span class="feature-tab-label">Leave request</span>
+                <span class="feature-tab-sub">Plan time off</span>
+              </button>
+              <button id="featTabBtn-sick" class="feature-tab feature-tab-red" onclick="switchFeatureTab('sick')">
+                <span class="feature-tab-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M12 21s-7-4.35-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.65-9.5 9-9.5 9z" />
+                    <path d="M12 9v6M9 12h6" />
+                  </svg>
+                </span>
+                <span class="feature-tab-label">Sick leave</span>
+                <span class="feature-tab-sub">Report an illness</span>
+              </button>
+              <button id="featTabBtn-announcements" class="feature-tab feature-tab-amber"
+                onclick="switchFeatureTab('announcements')">
+                <span class="feature-tab-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M3 11v2a2 2 0 0 0 2 2h1l3 5V4L6 9H5a2 2 0 0 0-2 2z" />
+                    <path d="M14 8a10 10 0 0 1 0 8M17.5 5.5a15 15 0 0 1 0 13" />
+                  </svg>
+                </span>
+                <span class="feature-tab-label">Announcements</span>
+                <span class="feature-tab-sub">Team updates</span>
+                <span class="nav-badge hidden" id="announceTabBadge"></span>
+              </button>
+              <button id="featTabBtn-voting" class="feature-tab feature-tab-slate" onclick="switchFeatureTab('voting')">
+                <span class="feature-tab-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M9 12l2 2 4-4" />
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <path d="M7 8h10" />
+                  </svg>
+                </span>
+                <span class="feature-tab-label">Voting</span>
+                <span class="feature-tab-sub">Team polls</span>
+              </button>
+              <button id="featTabBtn-directory" class="feature-tab feature-tab-teal"
+                onclick="switchFeatureTab('directory')">
+                <span class="feature-tab-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <circle cx="9" cy="8" r="3.2" />
+                    <path d="M3.5 19c.7-3 2.9-4.6 5.5-4.6s4.8 1.6 5.5 4.6" />
+                    <path d="M16 8.2a3 3 0 1 1 3.4 4.6M17 14.2c2.1.4 3.6 1.8 4.1 4.3" />
+                  </svg>
+                </span>
+                <span class="feature-tab-label" data-i18n="directory.title">Directory</span>
+                <span class="feature-tab-sub" data-i18n="directory.sub">Find teammates</span>
+              </button>
+            </div>
+
+            <!-- LEAVE REQUEST -->
+            <div class="feat-panel" id="featPanel-leave">
+              <div class="card">
+                <div class="card-title">Request leave</div>
+                <div class="row2">
+                  <div class="field"><label>Start date</label><input type="date" id="leaveStartDate"></div>
+                  <div class="field"><label>End date</label><input type="date" id="leaveEndDate"></div>
+                </div>
+                <div class="field"><label>Reason</label><textarea id="leaveReason" rows="2" maxlength="300"
+                    placeholder="e.g. Family trip, personal matter…"></textarea></div>
+                <button class="btn btn-primary" style="width:100%;" onclick="submitRequest('leave')">Submit
+                  request</button>
+              </div>
+              <div class="card" style="margin-top:14px;">
+                <div class="card-title">Your leave requests</div>
+                <div id="leaveHistoryWrap"></div>
+              </div>
+              <div class="card hidden" id="leaveAdminCard" style="margin-top:14px;">
+                <div class="card-title">Pending approvals — leave</div>
+                <div id="leaveAdminWrap"></div>
+              </div>
+            </div>
+
+            <!-- SICK LEAVE -->
+            <div class="feat-panel hidden" id="featPanel-sick">
+              <div class="card">
+                <div class="card-title">Request sick leave</div>
+                <div class="row2">
+                  <div class="field"><label>Start date</label><input type="date" id="sickStartDate"></div>
+                  <div class="field"><label>End date</label><input type="date" id="sickEndDate"></div>
+                </div>
+                <div class="field"><label>Notes</label><textarea id="sickReason" rows="2" maxlength="300"
+                    placeholder="Optional — symptoms, doctor's note, etc."></textarea></div>
+                <button class="btn btn-primary" style="width:100%;" onclick="submitRequest('sick')">Submit
+                  request</button>
+              </div>
+              <div class="card" style="margin-top:14px;">
+                <div class="card-title">Your sick leave requests</div>
+                <div id="sickHistoryWrap"></div>
+              </div>
+              <div class="card hidden" id="sickAdminCard" style="margin-top:14px;">
+                <div class="card-title">Pending approvals — sick leave</div>
+                <div id="sickAdminWrap"></div>
+              </div>
+            </div>
+
+            <!-- ANNOUNCEMENTS -->
+            <div class="feat-panel hidden" id="featPanel-announcements">
+              <div class="card hidden" id="announceComposerCard">
+                <div class="card-title">Post an announcement</div>
+                <div class="field"><label>Title</label><input type="text" id="announceTitle" maxlength="120"></div>
+                <div class="field"><label>Message</label><textarea id="announceBody" rows="3" maxlength="1000"></textarea>
+                </div>
+                <button class="btn btn-primary" style="width:100%;" onclick="postAnnouncement()">Post
+                  announcement</button>
+              </div>
+              <div class="card" style="margin-top:14px;">
+                <div class="card-title">Latest announcements</div>
+                <div id="announcementsWrap"></div>
+              </div>
+            </div>
+
+            <!-- VOTING / POLLS -->
+            <div class="feat-panel hidden" id="featPanel-voting">
+              <div class="card hidden" id="pollComposerCard">
+                <div class="card-title">Create a poll</div>
+                <div class="field"><label>Question</label><input type="text" id="pollQuestion" maxlength="150"></div>
+                <div id="pollOptionInputs">
+                  <div class="field"><label>Option 1</label><input type="text" class="poll-opt-input" maxlength="80">
+                  </div>
+                  <div class="field"><label>Option 2</label><input type="text" class="poll-opt-input" maxlength="80">
+                  </div>
+                </div>
+                <button class="btn" style="width:100%;margin-bottom:10px;" onclick="addPollOptionInput()">+ Add
+                  option</button>
+                <button class="btn btn-primary" style="width:100%;" onclick="createPoll()">Publish poll</button>
+              </div>
+              <div class="card" style="margin-top:14px;">
+                <div class="card-title">Active & recent polls</div>
+                <div id="pollsWrap"></div>
+              </div>
+            </div>
+
+            <!-- TEAM DIRECTORY -->
+            <div class="feat-panel hidden" id="featPanel-directory">
+              <div class="card">
+                <div class="card-title" data-i18n="directory.title">Directory</div>
+                <div class="field">
+                  <input type="text" id="directorySearch" data-i18n-ph="directory.search"
+                    placeholder="Search by name, role or department…" oninput="renderDirectory()">
+                </div>
+                <div id="directoryWrap" class="directory-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ADMIN -->
+          <div class="view hidden" id="view-admin">
+            <div class="topbar">
+              <div>
+                <h2 class="page-title">Admin panel</h2>
+                <p class="page-sub">Manage every member, their credentials, schedule, attendance and workflow.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-4" style="margin-bottom:14px;">
+              <div class="card">
+                <div class="metric-label">Members</div>
+                <div class="metric-value" id="admStatTotal">0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Clocked in now</div>
+                <div class="metric-value" id="admStatClockedIn">0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">On break</div>
+                <div class="metric-value" id="admStatBreak">0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Late today</div>
+                <div class="metric-value" id="admStatLate">0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Pending approvals</div>
+                <div class="metric-value" id="admStatPending">0</div>
+              </div>
+              <div class="card">
+                <div class="metric-label">Payroll cost (this week)</div>
+                <div class="metric-value" id="admStatPayrollCost">₱0</div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-title">Pending approvals <span class="nav-badge hidden" id="admApprovalsBadge"></span>
+              </div>
+              <p class="modal-note" style="margin:-4px 0 10px 0;">Leave and sick-leave requests waiting on a decision —
+                approve or deny right from here.</p>
+              <div id="admApprovalsWrap"></div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-title">System backup</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary" onclick="exportAllMembers()">Export all members (JSON)</button>
+                <label class="btn" style="cursor:pointer;" for="admImportFileInput">Restore all members</label>
+                <input type="file" id="admImportFileInput" accept="application/json" class="hidden"
+                  onchange="importAllMembers(event)">
+              </div>
+              <p class="modal-note" style="margin:10px 0 0 0;">Covers every member's login, schedule, attendance,
+                workflow, payroll and photos in one file.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span>All members</span>
+                <input type="text" id="admSearch" placeholder="Search name or username…"
+                  style="max-width:220px;margin-left:auto;" oninput="filterAdminMembers()">
+              </div>
+              <div id="admMembersWrap"></div>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+              <div class="card-title">Recent admin activity</div>
+              <p class="modal-note" style="margin:-4px 0 10px 0;">A running log of account and payroll changes made from
+                this device, most recent first.</p>
+              <div id="admAuditWrap"></div>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+              <div class="card-title">Data retention — clock-in verification</div>
+              <p class="modal-note" style="margin:-4px 0 10px 0;">Verification selfies and GPS pings are sensitive.
+                Older ones are cleared automatically on retention days on admin login; you can also change the window
+                or clear them now.</p>
+              <div class="row2">
+                <div class="field"><label>Keep verification photos & location for (days)</label>
+                  <input type="number" id="admRetentionDays" min="1" max="3650" step="1"></div>
+              </div>
+              <div class="modal-actions">
+                <button class="btn btn-primary" onclick="saveAndRunRetentionCleanup()">Save & clean up now</button>
+              </div>
+              <p class="modal-note" id="admRetentionLast" style="margin:10px 0 0 0;">—</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="mobile-nav">
+        <div class="nav-item active" data-view="dashboard" onclick="showView('dashboard')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 3" />
+          </svg>Home
+        </div>
+        <div class="nav-item" data-view="calendar" onclick="showView('calendar')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M8 3v4M16 3v4M3 10h18" />
+          </svg>Days
+        </div>
+        <div class="nav-item" data-view="overtime" onclick="showView('overtime')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 8v5l3 2" />
+          </svg>OT
+        </div>
+        <div class="nav-item" data-view="insights" onclick="showView('insights')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <path d="M4 19h16M7 19v-6M12 19V7M17 19v-10" />
+          </svg>Stats
+        </div>
+        <div class="nav-item" data-view="reports" onclick="showView('reports')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+            <path d="M14 3v5h5M9 13h6M9 17h6" />
+          </svg>Reports
+        </div>
+        <div class="nav-item" data-view="schedule" onclick="showView('schedule')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <path d="M3 9h18" />
+          </svg>Shift
+        </div>
+        <div class="nav-item" data-view="workflow" onclick="showView('workflow')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>Tasks
+        </div>
+        <div class="nav-item" data-view="payroll" onclick="showView('payroll')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <rect x="2.5" y="6" width="19" height="13" rx="2" />
+            <circle cx="12" cy="12.5" r="2.6" />
+          </svg>Pay
+        </div>
+        <div class="nav-item" data-view="features" onclick="showView('features')" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
+          </svg>More
+        </div>
+        <div class="nav-item hidden" id="navAdminMobile" data-view="admin" onclick="showView('admin')" tabindex="0"
+          role="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <path d="M12 3l7 3.5v5c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9v-5L12 3z" />
+            <path d="M9.5 12l1.8 1.8L14.5 10" />
+          </svg>Admin
+        </div>
+      </div>
+    </div>
+
+    <!-- Day detail / edit modal -->
+    <div class="overlay" id="dayModal" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title" id="dayModalTitle">Edit day</div>
+          <button class="close-x" onclick="closeDayModal()" aria-label="Close dialog">×</button>
+        </div>
+        <div id="dayVerifyBadges"></div>
+        <div class="field">
+          <label>Status</label>
+          <select id="dayStatus">
+            <option value="present">Present</option>
+            <option value="late">Late</option>
+            <option value="absent">Absent</option>
+            <option value="off">Day off</option>
+          </select>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Time in</label><input type="time" id="dayTimeIn" onchange="recalcDayModalHours()">
+          </div>
+          <div class="field"><label>Time out</label><input type="time" id="dayTimeOut" onchange="recalcDayModalHours()">
+          </div>
+        </div>
+        <div class="field">
+          <label>Hours worked</label>
+          <input type="text" id="dayHoursWorked" class="mono" readonly style="opacity:.75;">
+        </div>
+        <div class="field">
+          <label>Overtime hours</label>
+          <input type="number" id="dayOvertime" step="0.25" min="0" placeholder="0">
+        </div>
+        <div class="field">
+          <label>Note</label>
+          <textarea id="dayNote" rows="2" placeholder="Optional note"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" style="flex:1;" onclick="saveDayRecord()">Save</button>
+          <button class="btn btn-danger" onclick="clearDayRecord()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk edit modal (multiple selected days at once) -->
+    <div class="overlay" id="bulkModal" role="dialog" aria-modal="true" aria-labelledby="bulkModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title" id="bulkModalTitle">Edit days</div>
+          <button class="close-x" onclick="closeBulkModal()" aria-label="Close dialog">×</button>
+        </div>
+        <p class="modal-note">Check a field to apply it to every selected day. Leave a field unchecked to keep each day's
+          existing value.</p>
+
+        <div class="bulk-field">
+          <label class="toggle"><input type="checkbox" id="bulkApplyStatus" checked> Set status</label>
+          <select id="bulkStatus">
+            <option value="present">Present</option>
+            <option value="late">Late</option>
+            <option value="absent">Absent</option>
+            <option value="off">Day off</option>
+          </select>
+        </div>
+        <div class="bulk-field">
+          <label class="toggle"><input type="checkbox" id="bulkApplyIn"> Set time in</label>
+          <input type="time" id="bulkTimeIn">
+        </div>
+        <div class="bulk-field">
+          <label class="toggle"><input type="checkbox" id="bulkApplyOut"> Set time out</label>
+          <input type="time" id="bulkTimeOut">
+        </div>
+        <div class="bulk-field">
+          <label class="toggle"><input type="checkbox" id="bulkApplyOT"> Set overtime hours</label>
+          <input type="number" id="bulkOvertime" step="0.25" min="0" placeholder="0">
+        </div>
+        <div class="bulk-field">
+          <label class="toggle"><input type="checkbox" id="bulkApplyNote"> Set note</label>
+          <textarea id="bulkNote" rows="2" placeholder="Optional note"></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn btn-primary" style="flex:1;" onclick="saveBulkEdit()">Apply to selected days</button>
+          <button class="btn btn-danger" onclick="clearBulkRecords()">Clear selected</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin: member management modal -->
+    <div class="overlay" id="adminMemberModal" role="dialog" aria-modal="true" aria-labelledby="adminMemberModalTitle">
+      <div class="modal modal-wide">
+        <div class="modal-head">
+          <div class="modal-title" id="adminMemberModalTitle">Manage member</div>
+          <button class="close-x" onclick="closeMemberModal()" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="admin-tabs">
+          <button id="adminTabBtn-access" class="active" onclick="switchAdminTab('access')">Access</button>
+          <button id="adminTabBtn-schedule" onclick="switchAdminTab('schedule')">Schedule</button>
+          <button id="adminTabBtn-attendance" onclick="switchAdminTab('attendance')">Attendance</button>
+          <button id="adminTabBtn-workflow" onclick="switchAdminTab('workflow')">Workflow</button>
+          <button id="adminTabBtn-coverage" onclick="switchAdminTab('coverage')">Coverage</button>
+          <button id="adminTabBtn-payroll" onclick="switchAdminTab('payroll')">Payroll</button>
+        </div>
+
+        <!-- ACCESS / CREDENTIALS -->
+        <div class="admin-panel" id="adminPanel-access">
+          <div id="adminUnmatchedWrap"></div>
+          <div class="row2">
+            <div class="field"><label>Full name</label><input type="text" id="admFullName"></div>
+            <div class="field"><label>Username</label><input type="text" id="admUsername"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Job title</label><input type="text" id="admJobTitle"></div>
+            <div class="field"><label>Email</label><input type="email" id="admEmail"></div>
+          </div>
+          <div class="field"><label>Set new password <span style="font-weight:400;">(leave blank to keep
+                current, max 16 characters)</span></label>
+            <div class="pw-field">
+              <input type="password" id="admNewPassword" placeholder="New password" minlength="4" maxlength="16"
+                oninput="updatePwStrength('admNewPassword','admPwStrengthFill','admPwStrengthLabel')">
+              <button type="button" class="pw-eye" onclick="togglePwVisibility('admNewPassword', this)"
+                aria-label="Show password" tabindex="-1"></button>
+            </div>
+            <div class="pw-strength" id="admPwStrength">
+              <div class="pw-strength-track">
+                <div class="pw-strength-fill" id="admPwStrengthFill"></div>
+              </div>
+              <span class="pw-strength-label" id="admPwStrengthLabel">Enter a password</span>
+            </div>
+          </div>
+          <div class="field">
+            <label class="toggle"><input type="checkbox" id="admIsAdmin"> Grant admin access</label>
+          </div>
+          <div class="field">
+            <label class="toggle"><input type="checkbox" id="admSuspended"> Suspend account (blocks login)</label>
+          </div>
+          <div class="field">
+            <label class="toggle"><input type="checkbox" id="admRequireVerify"> Require GPS + photo verification on
+              clock in/out</label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" style="flex:1;" onclick="saveAdminAccess()">Save changes</button>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-danger" style="flex:1;" onclick="resetAdminMemberData()">Reset member's data</button>
+            <button class="btn btn-danger" style="flex:1;" onclick="deleteAdminMember()">Delete account</button>
+          </div>
+        </div>
+
+        <!-- SCHEDULE -->
+        <div class="admin-panel hidden" id="adminPanel-schedule">
+          <p class="modal-note">This member's weekly shift template.</p>
+          <div id="admScheduleEditor"></div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" style="flex:1;" onclick="saveAdminSchedule()">Save schedule</button>
+          </div>
+        </div>
+
+        <!-- ATTENDANCE -->
+        <div class="admin-panel hidden" id="adminPanel-attendance">
+          <p class="modal-note">Last 14 days. Edit and save any row to correct a record.</p>
+          <div id="admAttendanceWrap" style="overflow-x:auto;"></div>
+        </div>
+
+        <!-- WORKFLOW -->
+        <div class="admin-panel hidden" id="adminPanel-workflow">
+          <div class="field" style="max-width:220px;"><label>Date</label><input type="date" id="admWfDate"
+              onchange="renderAdminWorkflowTab()"></div>
+          <div id="admWorkflowWrap"></div>
+        </div>
+
+        <!-- COVERAGE -->
+        <div class="admin-panel hidden" id="adminPanel-coverage">
+           <input type="file" accept="image/*,application/pdf" capture="environment" id="schedImportFile"
+                 onchange="handleScheduleImportFile(this)" style="display:none">
+          <button class="btn btn-primary" style="margin-bottom:12px;"
+                  onclick="document.getElementById('schedImportFile').click()">Import schedule photo or PDF</button>
+          <div class="field" style="max-width:220px;"><label>Date</label><input type="date" id="admCoverageDate"
+              onchange="renderAdminCoverageTab()"></div>
+          <div id="adminCoverageWrap"></div>
+          <div class="card-title" style="margin-top:16px;">Pending swap requests</div>
+          <div id="adminSwapQueue"></div>
+        </div>
+
+        <!-- PAYROLL -->
+        <div class="admin-panel hidden" id="adminPanel-payroll">
+          <div class="field" style="max-width:220px;"><label>Hourly rate</label><input type="number" id="admPayRate"
+              step="0.01" min="0" max="100000" oninput="clampNumberInput(this,100000)"></div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" onclick="saveAdminPayRate()">Save rate</button>
+          </div>
+          <div class="grid grid-2" style="margin-top:6px;">
+            <div class="card">
+              <div class="metric-label">Total hours logged</div>
+              <div class="metric-value" id="admPayTotalHours">0.0</div>
+            </div>
+            <div class="card">
+              <div class="metric-label">Total overtime logged</div>
+              <div class="metric-value" id="admPayTotalOT">0.0</div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:14px;">
+            <div class="card-title">Salary deductions — current period <span class="mono" id="admDeductionTotal"
+                style="font-weight:700;color:var(--red);"></span></div>
+            <p class="modal-note" style="margin:-6px 0 12px 0;">Manage this member's deduction line items.</p>
+            <div id="admDeductionList"></div>
+            <button class="btn" style="width:100%;margin-top:4px;" onclick="addAdminDeduction()">+ Add deduction</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clock-in verification: geolocation + optional selfie -->
+    <div class="overlay" id="verifyModal" role="dialog" aria-modal="true" aria-labelledby="verifyModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title" id="verifyModalTitle" data-i18n="verify.title">Verify it's you</div>
+          <button class="close-x" onclick="closeVerifyModal(true)" aria-label="Close dialog">×</button>
+        </div>
+        <p class="modal-note" id="verifyGeoStatus" data-i18n="verify.gps">Locating…</p>
+        <p class="modal-note" id="verifyCamStatus"></p>
+        <div class="verify-cam-wrap">
+          <video id="verifyVideo" class="hidden" autoplay playsinline muted></video>
+          <img id="verifyPhotoPreview" class="hidden" alt="Captured verification photo">
+        </div>
+        <div class="modal-actions">
+          <button class="btn hidden" id="verifySnapBtn" onclick="snapVerifyPhoto()" data-i18n="verify.photo">Take
+            photo</button>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" style="flex:1;" onclick="closeVerifyModal(false)"
+            data-i18n="verify.confirm">Confirm &amp; clock in/out</button>
+          <button class="btn" onclick="closeVerifyModal(true)" data-i18n="verify.skip">Skip</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin re-authentication: re-confirm the acting admin's own password
+         before a destructive or privilege-granting action goes through -->
+    <!-- Generic confirm dialog — replaces native window.confirm(), which can
+         leave the window unable to receive clicks/keystrokes in Electron
+         until a reload. Driven by appConfirm() in app.js. -->
+    <div class="overlay" id="appConfirmModal" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title" id="appConfirmTitle">Please confirm</div>
+          <button class="close-x" onclick="_resolveAppConfirm(false)" aria-label="Close dialog">×</button>
+        </div>
+        <p class="modal-note" id="appConfirmMessage" style="white-space:pre-line;"></p>
+        <div class="modal-actions">
+          <button class="btn" onclick="_resolveAppConfirm(false)">Cancel</button>
+          <button class="btn btn-primary" style="flex:1;" onclick="_resolveAppConfirm(true)" id="appConfirmOkBtn">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+     <div class="overlay hidden" id="scheduleImportModal">
+      <div class="modal">
+        <div class="modal-title">Review imported schedule</div>
+        <div id="scheduleImportBody"></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="adminReauthModal" role="dialog" aria-modal="true" aria-labelledby="adminReauthTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title" id="adminReauthTitle">Confirm it's you</div>
+          <button class="close-x" onclick="cancelAdminReauth()" aria-label="Close dialog">×</button>
+        </div>
+        <p class="modal-note">You're about to <b id="adminReauthActionLabel">perform a sensitive action</b>. Re-enter
+          your own password to continue.</p>
+        <div class="field">
+          <label>Your password</label>
+          <input type="password" id="adminReauthPassword" autocomplete="current-password"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAdminReauth();}">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" style="flex:1;" onclick="confirmAdminReauth()">Confirm</button>
+          <button class="btn" onclick="cancelAdminReauth()">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/legacy/build/pdf.min.js"></script>
+    <script src="app.js"></script>
+    <script src="storage-engine.js"></script>
+    <script src="i18n.js"></script>
+    <script src="verify.js"></script>
+    <script src="reports.js"></script>
+    <script src="scheduling-extra.js"></script>
+    <script src="directory-extra.js"></script>
+    <script src="schedule-import.js"></script>
+    <script src="features-extra.js"></script>
+  </body>
+
+  </html>

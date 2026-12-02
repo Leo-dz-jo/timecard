@@ -1,0 +1,8 @@
+{
+  "appId": "com.yourcompany.timecard",
+  "appName": "Timecard",
+  "webDir": "app",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#111116",
+  "server": { "androidScheme": "https" }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "timecard-desktop",
+  "version": "1.0.0",
+  "description": "Timecard — Work Tracker, packaged as a native Windows/Mac/Linux desktop app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^43.2.0",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "com.yourcompany.timecard",
+    "productName": "Timecard",
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "extendInfo": {
+        "NSCameraUsageDescription": "Timecard uses your camera to take a quick verification photo when you clock in or out.",
+        "NSLocationWhenInUseUsageDescription": "Timecard uses your location to verify where you clocked in or out."
+      }
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
+  }
+}
